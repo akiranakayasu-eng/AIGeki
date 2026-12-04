@@ -1,5 +1,7 @@
 # AIGeki（朗読劇から始める AI 劇の研究）
 
+日本語 | [English](#english)
+
 戯曲から、AI で演技を自動生成できるかを研究する。朗読劇から始め、AI 演劇へ広げる（演劇の形は未定）。このリポジトリは、その最初の段階の朗読劇（旧名 roudokugeki）。
 
 戯曲のテキストから、役ごとに VOICEVOX の声を割り当て、間を付けて朗読し、ブラウザで再生する。最終的には VRM のアバターで立ち稽古風の朗読劇にする（構成案は claude-shared-docs の `projects/tool-develop/rodoku-geki.md`）。
@@ -83,3 +85,77 @@ python3 -m http.server 8000
 - No.7 は非商用のみ。
 - 規約の詳細ページ（話者ごとの配布元）の本文は、まだ読めていない。再利用する人は、自分で規約を確認すること。
 - 紙風船の本文は青空文庫から（`plays/kamifusen/source.txt`）。
+
+---
+
+## English
+
+**AIGeki: research on AI theatre, starting with staged readings.** We study whether acting can be generated automatically from a play script with AI. We start with staged readings (roudokugeki) and then widen to AI theatre (its final form is undecided). This repository is the first stage, the staged reading (formerly named `roudokugeki`).
+
+From a play's text, it assigns a VOICEVOX voice to each role, reads it aloud with pauses, and plays it in the browser. The goal is a rehearsal-style reading with VRM avatars (see `projects/tool-develop/rodoku-geki.md` in claude-shared-docs for the plan).
+
+What works now (first version of stages 1-2):
+
+1. Turn play text (e.g. an Aozora Bunko txt) into script data `script.json` (roles, lines, stage directions, pauses).
+2. With VOICEVOX, generate audio per line and a `timeline.json` (start time and length of each line, vowel times for lip sync).
+3. `web/index.html` shows lines and directions and plays them in order. Click a line to play from there. The speaking role's face (illustration) moves its mouth with the vowels (a VRM lip-sync trial).
+4. Per line, you can re-pick the role's voice style (normal, angry, whispering, ...). Every line is pre-synthesized in every style, so choosing one plays it immediately. Your choices are kept in the browser and can be exported with "Copy chosen voices". Lines carry per-role serial numbers such as "Husband 001".
+
+### How to run
+
+```sh
+# 1. Start VOICEVOX ENGINE (Docker; on a Mac, just launching the VOICEVOX app gives the same http://localhost:50021)
+docker run -d --name voicevox -p 50021:50021 voicevox/voicevox_engine:cpu-ubuntu22.04-latest
+
+# 2. Convert text to script data (role names are guessed; passing --roles makes it reliable)
+python3 tools/parse_play.py input.txt plays/<id>/script.json --title TITLE --author AUTHOR --source SOURCE_URL --roles ROLE1,ROLE2
+
+# 3. Edit script.json by hand (see "Script data" below). To regenerate pauses:
+python3 tools/pauses.py plays/<id>/script.json --force
+
+# 4. Generate audio and timeline.json (only changed lines are regenerated)
+pip install requests
+python3 tools/synthesize.py plays/<id>/script.json
+# With several ENGINEs running, list them for speed: --engine http://localhost:50021 --engine http://localhost:50022
+
+# 5. Open the page
+python3 -m http.server 8000
+# -> http://localhost:8000/web/?play=<id>
+```
+
+Works:
+
+- `plays/kamifusen/`: "Kamifusen" (Paper Balloon) by Kishida Kunio (Aozora Bunko, [library card](https://www.aozora.gr.jp/cards/001154/card52082.html)). `source.txt` is the Aozora file as is (Shift_JIS). 256 lines, audio already generated. `http://localhost:8000/web/?play=kamifusen`
+
+For works in historical kana orthography, put `"kana": "historical"` in script.json: `tools/yomi.py` rewrites the readings (e.g. "行つて" -> "行って") before synthesis while the display stays original. For lines the rules cannot fix, set `"read": "reading"` on the event. `python3 tools/yomi.py plays/<id>/script.json` lists the readings. If a role name is misspelled in the text, remap it with e.g. `--alias 奏=妻` (one place in Kamifusen).
+
+### Script data (script.json)
+
+- `roles[].look`: face illustration (`man` / `woman`).
+- `roles[].voice`: `speaker` (VOICEVOX style id), `styles` (style name -> style id; every line is synthesized in all of these), `emotion_styles` (emotion -> initial style name), `speedScale`, `pitchScale`, `intonationScale`, `volumeScale`.
+- `narrator.voice`: the voice that reads stage directions. `read_directions: false` skips them.
+- `events[]`: `type` is `line` or `direction`.
+  - `emotion`: calm / happy / sad / angry / soft, etc.; `emotion_styles` picks the initial style.
+  - `style`: the style name to use first for this line (overrides `emotion`).
+  - `pause_before_ms`: pause before it. `tools/pauses.py` fills defaults (hand-edited values are kept unless `--force`).
+  - `silent: true`: a direction that only takes time without being read ("Pause.", "-- Curtain --", cast list).
+  - `inline: true`: a direction split out of a parenthesis inside a line. Not read.
+  - `actions`: entrances, positions and gestures for stage 3 (VRM); currently empty.
+
+Default pauses (ms): same role continues 200; speaker change 400; direction "pause" 1500; "long pause" / "silence" / "a while" 3000; scene change or curtain 3000; emotion changes from the previous line +300; "..." or "--" inside a line 600 (the line is split with silence).
+
+### Rights
+
+- Only plays whose copyright has expired, or that we have permission for, are published.
+- VOICEVOX voices follow each speaker's terms and are credited (`credits` in script.json, shown at the bottom of the page).
+
+### Credits and voice terms
+
+Audio is synthesized with VOICEVOX. Credits for the speakers used: Kamifusen: `VOICEVOX:Chubu Tsurugi`, `VOICEVOX:Akatsuki Mitama`, `VOICEVOX:No.7` (stage directions).
+
+Follow each speaker's terms (key points in `plays/*/voices.md`). Notes:
+
+- Mochiko may be used except for audio works, audio materials and games. Whether publishing this repository counts as an "audio work" is unconfirmed.
+- No.7 is non-commercial only.
+- The detailed terms pages (each speaker's distributor) have not been fully read yet. If you reuse the voices, check the terms yourself.
+- The text of Kamifusen comes from Aozora Bunko (`plays/kamifusen/source.txt`).
