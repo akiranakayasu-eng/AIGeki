@@ -58,7 +58,7 @@ python3 -m http.server 8000
 
 ### 立ち稽古の再生ページ（試作）
 
-`http://localhost:8000/web/stage.html?play=kamifusen` は、役の立ち位置と動きを 3D の舞台で再生する（three.js と three-vrm を CDN から読む）。VRM は `?vrm_r1=<URL>&vrm_r2=<URL>`（両役同じなら `?vrm=<URL>`）で指定する。指定が無いと代わりの人形で出る。身振り（`gesture`）と座る姿勢は、いまは位置の高さを下げるだけで、VRM の骨の動きは次の段階。
+`http://localhost:8000/web/stage.html?play=kamifusen` は、役の立ち位置と動きを 3D の舞台で再生する（three.js と three-vrm を CDN から読む）。VRM は `?vrm_r1=<URL>&vrm_r2=<URL>`（両役同じなら `?vrm=<URL>`）で指定する。指定が無いと開発用の仮のモデル（pixiv の VRM1 サンプル。再配布・改変可、クレジット不要）が出る。`?vrm=none` で人形。座る・しゃがむ・腕を下ろす姿勢と、聞き手が話者の方へ首と頭を向ける動きは入っている。身振り（`gesture`）は次の段階。
 
 ### 間の初期値（ms）
 
@@ -148,7 +148,7 @@ For works in historical kana orthography, put `"kana": "historical"` in script.j
 
 ### Rehearsal player (prototype)
 
-`http://localhost:8000/web/stage.html?play=kamifusen` plays the roles' positions and moves on a 3D stage (three.js and three-vrm are loaded from a CDN). Give VRM models with `?vrm_r1=<URL>&vrm_r2=<URL>` (or `?vrm=<URL>` for both). Without them, stand-in figures are shown. Gestures and sitting poses currently only lower the figure; VRM bone poses come in the next step.
+`http://localhost:8000/web/stage.html?play=kamifusen` plays the roles' positions and moves on a 3D stage (three.js and three-vrm are loaded from a CDN). Give VRM models with `?vrm_r1=<URL>&vrm_r2=<URL>` (or `?vrm=<URL>` for both). Without them, a development stand-in model is shown (pixiv's VRM1 sample: redistribution and modification allowed, no credit needed); `?vrm=none` shows simple figures. Sitting, crouching and arms-down poses are in, and the listener turns neck and head toward the speaker. Gestures come in the next step.
 
 Default pauses (ms): same role continues 200; speaker change 400; direction "pause" 1500; "long pause" / "silence" / "a while" 3000; scene change or curtain 3000; emotion changes from the previous line +300; "..." or "--" inside a line 600 (the line is split with silence).
 
