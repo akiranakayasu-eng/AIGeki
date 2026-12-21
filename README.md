@@ -54,7 +54,11 @@ python3 -m http.server 8000
   - `pause_before_ms`: その前の間。`tools/pauses.py` が初期値を入れる（人が直した値は `--force` を付けない限り残る）。
   - `silent: true`: 読まずに間だけ取るト書き（「間。」「――幕――」、人物表）。
   - `inline: true`: 台詞の中の（　）から分けたト書き。読まない。
-  - `actions`: 段階 3（VRM）で使う出入り・立ち位置・身振り（いまは空）。
+  - `actions`: 段階 2（VRM の立ち稽古）で使う立ち位置と動き（`set` / `move` / `gesture`）。`plays/<id>/stage.json` に手で書き、`python3 tools/stage.py plays/<id>` で script.json と timeline.json に入れる。座標は m（x は中央が 0 で客席から見て右が正、z は奥の壁が 0 で客席側が正、yaw は 0 で客席向き）。
+
+### 立ち稽古の再生ページ（試作）
+
+`http://localhost:8000/web/stage.html?play=kamifusen` は、役の立ち位置と動きを 3D の舞台で再生する（three.js と three-vrm を CDN から読む）。VRM は `?vrm_r1=<URL>&vrm_r2=<URL>`（両役同じなら `?vrm=<URL>`）で指定する。指定が無いと代わりの人形で出る。身振り（`gesture`）と座る姿勢は、いまは位置の高さを下げるだけで、VRM の骨の動きは次の段階。
 
 ### 間の初期値（ms）
 
@@ -140,7 +144,11 @@ For works in historical kana orthography, put `"kana": "historical"` in script.j
   - `pause_before_ms`: pause before it. `tools/pauses.py` fills defaults (hand-edited values are kept unless `--force`).
   - `silent: true`: a direction that only takes time without being read ("Pause.", "-- Curtain --", cast list).
   - `inline: true`: a direction split out of a parenthesis inside a line. Not read.
-  - `actions`: entrances, positions and gestures for stage 3 (VRM); currently empty.
+  - `actions`: positions and moves for stage 2 (VRM rehearsal): `set` / `move` / `gesture`. Write them by hand in `plays/<id>/stage.json` and run `python3 tools/stage.py plays/<id>` to put them into script.json and timeline.json. Coordinates are in metres (x: 0 at centre, positive to the audience's right; z: 0 at the back wall, positive towards the audience; yaw: 0 faces the audience).
+
+### Rehearsal player (prototype)
+
+`http://localhost:8000/web/stage.html?play=kamifusen` plays the roles' positions and moves on a 3D stage (three.js and three-vrm are loaded from a CDN). Give VRM models with `?vrm_r1=<URL>&vrm_r2=<URL>` (or `?vrm=<URL>` for both). Without them, stand-in figures are shown. Gestures and sitting poses currently only lower the figure; VRM bone poses come in the next step.
 
 Default pauses (ms): same role continues 200; speaker change 400; direction "pause" 1500; "long pause" / "silence" / "a while" 3000; scene change or curtain 3000; emotion changes from the previous line +300; "..." or "--" inside a line 600 (the line is split with silence).
 
