@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "_note": "立ち位置と動きの手書きデータ。tools/stage.py が script.json と timeline.json の events[].actions に書き込む。座標は m、x は舞台の中央が 0 で、客席から見て右が正。z は舞台の奥の壁が 0 で、客席側へ正（奥行き depth_m まで）。yaw は 0 で客席向き、正で舞台右（+x）向き。",
+  "stage": {
+    "width_m": 6.0,
+    "depth_m": 4.0,
+    "areas": {
+      "engawa": {"label": "縁側", "x": [-2.0, 2.0], "z": [0.2, 1.4]},
+      "garden": {"label": "庭", "x": [-2.5, 2.5], "z": [2.0, 3.6]}
+    }
+  },
+  "initial": {
+    "r1": {"x": 1.2, "z": 0.8, "yaw": -70, "pose": "sit_chair"},
+    "r2": {"x": -0.8, "z": 0.9, "yaw": 70, "pose": "sit_floor"}
+  },
+  "cues": [
+    {"event": 7,   "role": "r1", "do": "set",     "x": 1.2,  "z": 0.8, "yaw": -70, "pose": "sit_chair", "note": "縁側の籐椅子に倚り、新聞を読む"},
+    {"event": 9,   "role": "r2", "do": "set",     "x": -0.8, "z": 0.9, "yaw": 70,  "pose": "sit_floor", "note": "座蒲団を敷き、編物をする"},
+    {"event": 13,  "role": "r1", "do": "gesture", "name": "throw_paper", "note": "新聞を投げ出す"},
+    {"event": 72,  "role": "r1", "do": "gesture", "name": "throw_paper", "note": "新聞を投げだす"},
+    {"event": 207, "role": "r1", "do": "gesture", "name": "reach_hands", "note": "両手を差し出す"},
+    {"event": 211, "role": "r2", "do": "move",    "x": 0.6,  "z": 0.8, "yaw": -90, "pose": "stand", "note": "起ち上り、夫の両手を取る"},
+    {"event": 214, "role": "r1", "do": "gesture", "name": "pull_close", "note": "妻を引き寄せようとする"},
+    {"event": 238, "role": "r2", "do": "move",    "x": -0.8, "z": 0.9, "yaw": 70,  "pose": "sit_floor", "note": "元の座に着く"},
+    {"event": 247, "role": "r1", "do": "move",    "x": -0.3, "z": 0.9, "yaw": 90,  "pose": "crouch", "note": "妻の傍にしゃがむ"},
+    {"event": 273, "role": "r1", "do": "move",    "x": 1.2,  "z": 0.8, "yaw": -70, "pose": "sit_chair", "note": "また椅子にかけて新聞を読み始める"},
+    {"event": 298, "role": "r1", "do": "gesture", "name": "yawn", "note": "欠伸をする"},
+    {"event": 299, "role": "r2", "do": "gesture", "name": "yawn", "note": "欠伸をする（妻）"},
+    {"event": 307, "role": "r1", "do": "move",    "x": 0.8,  "z": 2.6, "yaw": 20,  "pose": "stand", "note": "新聞を投げ出し、庭に降りて風船を拾う"},
+    {"event": 315, "role": "r2", "do": "move",    "x": -0.7, "z": 2.5, "yaw": 0,   "pose": "stand", "note": "玄関から下駄を持って来て庭に降りる"},
+    {"event": 319, "role": "r2", "do": "move",    "x": 0.4,  "z": 2.8, "yaw": 60,  "pose": "stand", "note": "夫のついている風船を奪い取るようにしてつく"},
+    {"event": 321, "role": "r1", "do": "move",    "x": 1.2,  "z": 2.9, "yaw": -60, "pose": "stand", "note": "妻の後を追う"}
+  ]
+}

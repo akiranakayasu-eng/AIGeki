@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIGeki 立ち稽古（朗読劇02の土台）</title>
+<style>
+  :root { --bg:#fff; --fg:#1d1d22; --muted:#6a6a75; --line:#d8d8e0; --accent:#3a5bd9; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#16161b; --fg:#ececf1; --muted:#9a9aa6; --line:#33333d; --accent:#8aa2ff; } }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  #wrap { display:flex; flex-direction:column; height:100%; }
+  #bar { display:flex; gap:10px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:6px 14px; font:inherit; cursor:pointer; }
+  button.sub { background:transparent; color:var(--fg); border:1px solid var(--line); }
+  #clock { color:var(--muted); font-variant-numeric:tabular-nums; }
+  #view { flex:1; min-height:0; position:relative; }
+  canvas { width:100%; height:100%; display:block; }
+  #cap { position:absolute; left:0; right:0; bottom:0; padding:10px 16px; background:linear-gradient(transparent, rgba(0,0,0,.55)); color:#fff; min-height:3.2em; }
+  #note { padding:6px 16px; color:var(--muted); font-size:13px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bar">
+    <button id="play">▶ 再生</button><button id="stop" class="sub">■ 停止</button>
+    <input id="seek" type="range" min="0" max="1000" value="0" style="flex:1;min-width:120px">
+    <span id="clock">0:00</span>
+    <a href="index.html">朗読ページへ</a>
+  </div>
+  <div id="view"><div id="cap"></div></div>
+  <div id="note"></div>
+</div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.1.0/lib/three-vrm.module.min.js"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+
+const q = new URLSearchParams(location.search);
+const play = q.get("play") || "kamifusen";
+const base = `../plays/${play}/`;
+const note = document.getElementById("note");
+const fmt = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+// ---- 台本 ----
+const tl = await (await fetch(base + "timeline.json")).json();
+const stage = tl.stage;
+if (!stage) { note.textContent = "このデータに立ち位置がありません。python3 tools/stage.py plays/<id> を実行してください。"; throw new Error("no stage"); }
+const variantOf = it => it.variants && it.variants[it.style];
+let t0 = 0;
+tl.items.forEach(it => { t0 += it.pause_before_ms || 0; it.at = t0; it.len = variantOf(it)?.dur_ms || 0; t0 += it.len; });
+const total = t0;
+
+// ---- 立ち位置の時間変化（キーフレーム） ----
+const MOVE_MS = 1400;
+const keys = {};   // role -> [{t, x, z, yaw, pose, move}]
+for (const r of tl.roles) keys[r.id] = [{ t: -1, ...stage.initial[r.id], move: false }];
+for (const it of tl.items) for (const a of it.actions || []) {
+  if (a.do === "gesture") continue;                       // 身振りは次の段階
+  const prev = keys[a.role].at(-1);
+  keys[a.role].push({ t: it.at, x: a.x ?? prev.x, z: a.z ?? prev.z, yaw: a.yaw ?? prev.yaw, pose: a.pose ?? prev.pose, move: a.do === "move" });
+}
+const ease = u => u * u * (3 - 2 * u);
+const angLerp = (a, b, u) => { let d = ((b - a + 540) % 360) - 180; return a + d * u; };
+function stateAt(role, ms) {
+  const ks = keys[role]; let i = 0;
+  while (i + 1 < ks.length && ks[i + 1].t <= ms) i++;
+  const k = ks[i], p = ks[Math.max(0, i - 1)];
+  if (!k.move || i === 0) return { ...k, u: 1 };
+  const u = ease(Math.min(1, (ms - k.t) / MOVE_MS));
+  return { x: p.x + (k.x - p.x) * u, z: p.z + (k.z - p.z) * u, yaw: angLerp(p.yaw, k.yaw, u), pose: u < 0.5 ? p.pose : k.pose, u };
+}
+
+// ---- 3D の舞台 ----
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf3f3f6);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
+const W = stage.width_m, D = stage.depth_m;
+camera.position.set(0, 3.4, D / 2 + 4.0); camera.lookAt(0, 0.6, 0.2);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9aa8, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(2, 5, 4); scene.add(sun);
+// 床。舞台の座標は x=中央が 0、z=奥の壁が 0（three.js では z をそのまま使い、奥を負に置くので -D/2 ずらす）
+const OZ = -D / 2;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color: 0xe9e4da }));
+floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 0); scene.add(floor);
+for (const [name, a] of Object.entries(stage.areas || {})) {
+  const w = a.x[1] - a.x[0], d = a.z[1] - a.z[0];
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: name === "garden" ? 0xc9e3c3 : 0xd9c9a8 }));
+  m.rotation.x = -Math.PI / 2; m.position.set((a.x[0] + a.x[1]) / 2, 0.005, OZ + (a.z[0] + a.z[1]) / 2); scene.add(m);
+}
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(W, 2.6), new THREE.MeshStandardMaterial({ color: 0xdcd7cc }));
+wall.position.set(0, 1.3, OZ); scene.add(wall);
+
+// ---- 役（VRM があれば VRM、なければ代わりの人形） ----
+const palette = { r1: 0x4b6fb5, r2: 0xc4556a };
+const actors = {};
+const mouthPresets = { a: "aa", i: "ih", u: "ou", e: "ee", o: "oh" };
+// 開発用の仮のモデル（pixiv の VRM1 サンプル。再配布・改変可、クレジット不要）。?vrm=none で人形、?vrm=URL で差し替え
+const DEFAULT_VRM = "https://cdn.jsdelivr.net/gh/pixiv/three-vrm@v3.1.0/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm";
+const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
+function stand(role, color) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.9, 6, 12), new THREE.MeshStandardMaterial({ color }));
+  body.position.y = 0.75; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), new THREE.MeshStandardMaterial({ color: 0xf1d3b8 }));
+  head.position.y = 1.55; g.add(head);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0xd9a98a }));
+  nose.rotation.x = Math.PI / 2; nose.position.set(0, 1.55, 0.18); g.add(nose);   // +z が正面
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.02), new THREE.MeshBasicMaterial({ color: 0x7a2b25 }));
+  mouth.position.set(0, 1.49, 0.165); g.add(mouth);
+  scene.add(g);
+  return { g, body, head, mouth, vrm: null, setMouth(v) { const o = v === "-" || !v ? 0.2 : 1; this.mouth.scale.set(1 + (v === "a" || v === "o" ? .6 : 0), o * (v === "i" ? 1.5 : 4), 1); } };
+}
+for (const r of tl.roles) {
+  actors[r.id] = stand(r.id, palette[r.id] || 0x777777);
+  const url = q.get("vrm_" + r.id) || (q.get("vrm") === "none" ? "" : q.get("vrm") || DEFAULT_VRM);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 32), new THREE.MeshBasicMaterial({ color: palette[r.id] || 0x777777 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; actors[r.id].ring = ring; scene.add(ring);
+  if (url) loader.loadAsync(url).then(gltf => {
+    const vrm = gltf.userData.vrm; VRMUtils.rotateVRM0?.(vrm);
+    const a = actors[r.id]; a.g.clear(); a.g.add(vrm.scene); a.vrm = vrm;
+    a.setMouth = function (v) { const em = vrm.expressionManager; for (const k of Object.values(mouthPresets)) em.setValue(k, 0); if (mouthPresets[v]) em.setValue(mouthPresets[v], 0.8); };
+    note.textContent = "VRM を読み込みました";
+  }).catch(e => { note.textContent = `VRM を読めません（${url}）: ${e.message}。代わりの人形で表示します`; });
+}
+const poseY = { sit_chair: -0.45, sit_floor: -0.7, crouch: -0.45, stand: 0 };
+
+// 姿勢の骨の角度（正規化ヒューマノイドの回転、ラジアン）。VRM の座る・しゃがむ・腕を下ろす
+const D2R = Math.PI / 180;
+const POSES = {
+  stand:     { hipsDrop: 0,    thigh: 0,    shin: 0 },
+  sit_chair: { hipsDrop: 0.42, thigh: -90,  shin: 90 },
+  sit_floor: { hipsDrop: 0.86, thigh: -90,  shin: 15 },
+  crouch:    { hipsDrop: 0.45, thigh: -105, shin: 125 },
+};
+const BONES = ["hips", "leftUpperLeg", "rightUpperLeg", "leftLowerLeg", "rightLowerLeg", "leftUpperArm", "rightUpperArm", "neck", "head"];
+const hipsY = {};
+function poseVRM(a, s, speaker, ms) {
+  const h = a.vrm.humanoid, n = b => h.getNormalizedBoneNode(b), P = POSES[s.pose] || POSES.stand;
+  for (const b of BONES) n(b)?.rotation.set(0, 0, 0);
+  hipsY[a.id] ??= n("hips").position.y;
+  n("hips").position.y = hipsY[a.id] - P.hipsDrop;
+  for (const side of ["left", "right"]) {
+    n(side + "UpperLeg").rotation.x = P.thigh * D2R;
+    n(side + "LowerLeg").rotation.x = P.shin * D2R;
+    n(side + "UpperArm").rotation.z = (side === "left" ? 1 : -1) * -70 * D2R;  // 腕を下ろす（T ポーズから）
+  }
+  // 聞き手の向き（規則）: 話している相手の方へ首と頭を向ける。自分が話しているときは正面
+  if (speaker && speaker.role !== a.id) {
+    const o = stateAt(speaker.role, ms), dx = o.x - s.x, dz = o.z - s.z;
+    let d = (Math.atan2(dx, dz) / D2R) - s.yaw; d = ((d + 540) % 360) - 180;
+    d = Math.max(-75, Math.min(75, d));
+    n("neck").rotation.y = d * 0.4 * D2R; n("head").rotation.y = d * 0.6 * D2R;
+  }
+}
+
+function apply(ms) {
+  const sp = [...tl.items].reverse().find(x => x.type === "line" && x.at <= ms && ms < x.at + x.len + 500);
+  for (const r of tl.roles) {
+    const s = stateAt(r.id, ms), a = actors[r.id];
+    a.id = r.id;
+    a.g.position.set(s.x, a.vrm ? 0 : (poseY[s.pose] ?? 0), OZ + s.z);
+    a.g.rotation.y = THREE.MathUtils.degToRad(s.yaw);
+    if (a.ring) a.ring.position.set(s.x, 0.01, OZ + s.z);
+    if (a.vrm) poseVRM(a, s, sp, ms);
+  }
+  document.getElementById("clock").textContent = `${fmt(ms)} / ${fmt(total)}`;
+  document.getElementById("seek").value = Math.round(ms / total * 1000);
+  const it = [...tl.items].reverse().find(x => x.at <= ms && x.type === "line");
+  document.getElementById("cap").textContent = it ? `${tl.roles.find(r => r.id === it.role)?.name ?? ""}　${it.text}` : "";
+}
+
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+
+// ---- 再生（音声は朗読ページと同じ mp3 を、台詞の位置だけ切り出して鳴らす） ----
+let playing = false, clock0 = 0, base0 = 0, now = 0, audioEl = null, lastIdx = -1;
+const bank = {};
+const getAudio = src => bank[src] ??= new Audio(base + src);
+function audioFor(ms) {
+  const k = tl.items.findIndex(x => x.at <= ms && ms < x.at + x.len);
+  if (k < 0) { if (audioEl) { audioEl.pause(); audioEl = null; } lastIdx = -1; return; }
+  const it = tl.items[k], v = variantOf(it); if (!v) return;
+  if (k !== lastIdx) {
+    lastIdx = k;
+    if (audioEl) audioEl.pause();
+    audioEl = getAudio(v.audio);
+    audioEl.currentTime = (v.offset_ms + (ms - it.at)) / 1000;
+    audioEl.play().catch(() => stop());
+  }
+  if (it.type === "line") {
+    const lt = ms - it.at; let m = "-"; for (const [t, x] of v.mouth) { if (t <= lt) m = x; else break; }
+    actors[it.role]?.setMouth(m);
+  }
+}
+function frame(ts) {
+  if (playing) {
+    now = base0 + (performance.now() - clock0);
+    if (now >= total) { stop(); now = total; }
+    else audioFor(now);
+  }
+  apply(now);
+  for (const a of Object.values(actors)) a.vrm?.update(1 / 60);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+function start() { playing = true; base0 = now >= total ? 0 : now; clock0 = performance.now(); lastIdx = -1; }
+function stop() { playing = false; if (audioEl) audioEl.pause(); for (const a of Object.values(actors)) a.setMouth("-"); }
+document.getElementById("play").onclick = start;
+document.getElementById("stop").onclick = stop;
+document.getElementById("seek").oninput = e => { stop(); now = e.target.value / 1000 * total; };
+window.__stage = { seek(ms) { stop(); now = ms; }, total, keys, actors };
+if (q.has("t")) now = +q.get("t");
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
